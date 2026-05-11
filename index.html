@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>מערכת ניהול מלאי ציוד מחשבים</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    min-height: 100vh;
+    padding: 20px;
+    color: #2c3e50;
+  }
+  .container {
+    max-width: 1600px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+    overflow: hidden;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    color: #fff;
+    padding: 24px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+  header h1 { font-size: 26px; font-weight: 700; }
+  header h1 .icon { margin-left: 8px; }
+  .stats {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.15);
+    padding: 10px 18px;
+    border-radius: 10px;
+    text-align: center;
+    backdrop-filter: blur(10px);
+    min-width: 100px;
+  }
+  .stat-card .num { font-size: 22px; font-weight: 700; }
+  .stat-card .label { font-size: 12px; opacity: 0.9; }
+
+  .toolbar {
+    padding: 18px 30px;
+    background: #f8f9fb;
+    border-bottom: 1px solid #e1e5eb;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .btn {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+  .btn-primary { background: #2563eb; color: white; }
+  .btn-success { background: #16a34a; color: white; }
+  .btn-danger { background: #dc2626; color: white; }
+  .btn-warning { background: #d97706; color: white; }
+  .btn-info { background: #0891b2; color: white; }
+  .btn-secondary { background: #64748b; color: white; }
+  .btn-dark { background: #1e293b; color: white; }
+  .search-box {
+    flex: 1;
+    min-width: 200px;
+    padding: 10px 14px;
+    border: 2px solid #e1e5eb;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .search-box:focus { outline: none; border-color: #2563eb; }
+
+  .table-wrap {
+    overflow-x: auto;
+    max-height: 65vh;
+    overflow-y: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    min-width: 1500px;
+  }
+  thead {
+    background: #1e3c72;
+    color: #fff;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  th, td {
+    padding: 11px 10px;
+    text-align: right;
+    border-bottom: 1px solid #e5e7eb;
+    white-space: nowrap;
+  }
+  th { font-weight: 600; font-size: 12px; }
+  tbody tr:hover { background: #f0f7ff; }
+  tbody tr.selected { background: #dbeafe !important; }
+  .status-badge {
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .status-active { background: #d1fae5; color: #065f46; }
+  .status-maintenance { background: #fef3c7; color: #92400e; }
+  .status-disabled { background: #fee2e2; color: #991b1b; }
+  .row-actions { display: flex; gap: 5px; }
+  .row-actions button {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-size: 14px;
+  }
+  .row-actions .edit-btn:hover { background: #dbeafe; }
+  .row-actions .del-btn:hover { background: #fee2e2; }
+
+  /* Modal */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.active { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 14px;
+    width: 100%;
+    max-width: 900px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  .modal-header {
+    padding: 20px 25px;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+    color: #fff;
+    border-radius: 14px 14px 0 0;
+  }
+  .modal-header h2 { font-size: 20px; }
+  .close-btn {
+    background: rgba(255,255,255,0.2);
+    border: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 20px;
+    cursor: pointer;
+  }
+  .modal-body { padding: 25px; }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 15px;
+  }
+  .form-group { display: flex; flex-direction: column; }
+  .form-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #4b5563;
+    margin-bottom: 6px;
+  }
+  .form-group input, .form-group select, .form-group textarea {
+    padding: 9px 12px;
+    border: 2px solid #e5e7eb;
+    border-radius: 7px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+    outline: none;
+    border-color: #2563eb;
+  }
+  .form-group.scan-field { position: relative; }
+  .scan-icon-btn {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    background: #0891b2;
+    border: none;
+    color: white;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .modal-footer {
+    padding: 18px 25px;
+    border-top: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  /* Scanner */
+  #scanner-region {
+    width: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+  }
+  .scan-result-box {
+    margin-top: 15px;
+    padding: 12px;
+    background: #f3f4f6;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 16px;
+    min-height: 50px;
+  }
+  .scan-result-box .label { font-size: 12px; color: #6b7280; }
+  .scan-result-box .value { font-weight: 700; color: #16a34a; font-size: 18px; word-break: break-all; }
+
+  .desktop-scan-input {
+    width: 100%;
+    padding: 14px;
+    border: 3px dashed #0891b2;
+    border-radius: 10px;
+    font-size: 18px;
+    text-align: center;
+    background: #ecfeff;
+  }
+
+  .scan-tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+  .scan-tab {
+    flex: 1;
+    padding: 10px;
+    border: 2px solid #e5e7eb;
+    background: #fff;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 600;
+  }
+  .scan-tab.active { background: #2563eb; color: white; border-color: #2563eb; }
+
+  .toast {
+    position: fixed;
+    bottom: 25px;
+    left: 25px;
+    background: #1e293b;
+    color: white;
+    padding: 14px 22px;
+    border-radius: 10px;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.25);
+    z-index: 200;
+    opacity: 0;
+    transition: all 0.3s;
+    transform: translateY(20px);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.success { background: #16a34a; }
+  .toast.error { background: #dc2626; }
+
+  .empty-state {
+    padding: 60px 20px;
+    text-align: center;
+    color: #6b7280;
+  }
+  .empty-state .big-icon { font-size: 64px; opacity: 0.3; margin-bottom: 15px; }
+
+  @media (max-width: 768px) {
+    header { flex-direction: column; align-items: flex-start; }
+    header h1 { font-size: 20px; }
+    .toolbar { padding: 14px; }
+    .btn { padding: 9px 12px; font-size: 12px; }
+    .stat-card { min-width: 80px; padding: 8px 12px; }
+    .stat-card .num { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1><span class="icon">🖥️</span> מערכת ניהול מלאי ציוד מחשבים</h1>
+    <div class="stats">
+      <div class="stat-card"><div class="num" id="stat-total">0</div><div class="label">סה"כ</div></div>
+      <div class="stat-card"><div class="num" id="stat-active">0</div><div class="label">פעיל</div></div>
+      <div class="stat-card"><div class="num" id="stat-maint">0</div><div class="label">בתחזוקה</div></div>
+      <div class="stat-card"><div class="num" id="stat-off">0</div><div class="label">מושבת</div></div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <button class="btn btn-success" onclick="openAddModal()">➕ הוספת רשומה</button>
+    <button class="btn btn-danger" onclick="deleteSelected()">🗑️ מחיקת נבחרים</button>
+    <button class="btn btn-info" onclick="openScanner('mobile')">📱 סריקת ברקוד (טלפון)</button>
+    <button class="btn btn-dark" onclick="openScanner('desktop')">💻 סריקה למחשב</button>
+    <button class="btn btn-warning" onclick="document.getElementById('import-file').click()">📥 ייבוא מאקסל</button>
+    <button class="btn btn-primary" onclick="exportToExcel()">📤 ייצוא לאקסל</button>
+    <input type="file" id="import-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="importFromExcel(event)">
+    <input type="search" class="search-box" id="search" placeholder="🔍 חיפוש לפי שם, מ&quot;ס, מיקום..." oninput="renderTable()">
+  </div>
+
+  <div class="table-wrap">
+    <table id="inventory-table">
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="select-all" onchange="toggleSelectAll(this)"></th>
+          <th>#</th>
+          <th>שם משתמש</th>
+          <th>מיקום</th>
+          <th>קומה</th>
+          <th>מפרט מחשב</th>
+          <th>מ"ס מחשב</th>
+          <th>סדרת מעבד</th>
+          <th>דור המעבד</th>
+          <th>מס' הזמנה מחשב</th>
+          <th>מסך</th>
+          <th>מ"ס מסך</th>
+          <th>מס' הזמנה מסך</th>
+          <th>תאריך התקבל</th>
+          <th>גיל ציוד</th>
+          <th>סטטוס</th>
+          <th>אחראי</th>
+          <th>הערות</th>
+          <th>פעולות</th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add / Edit Modal -->
+<div class="modal-backdrop" id="form-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="form-title">➕ הוספת רשומה חדשה</h2>
+      <button class="close-btn" onclick="closeModal('form-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="record-form" onsubmit="saveRecord(event)">
+        <input type="hidden" id="record-id">
+        <div class="form-grid">
+          <div class="form-group"><label>שם משתמש</label><input type="text" id="f-userName"></div>
+          <div class="form-group"><label>מיקום</label><input type="text" id="f-location"></div>
+          <div class="form-group"><label>קומה</label><input type="text" id="f-floor"></div>
+          <div class="form-group"><label>מפרט מחשב</label><input type="text" id="f-spec"></div>
+          <div class="form-group scan-field">
+            <label>מ"ס מחשב</label>
+            <input type="text" id="f-pcSerial">
+            <button type="button" class="scan-icon-btn" title="סרוק" onclick="openScannerForField('f-pcSerial')">📷</button>
+          </div>
+          <div class="form-group"><label>סדרת מעבד</label><input type="text" id="f-cpuSeries"></div>
+          <div class="form-group"><label>דור המעבד</label><input type="text" id="f-cpuGen"></div>
+          <div class="form-group"><label>מס' הזמנה מחשב</label><input type="text" id="f-pcOrder"></div>
+          <div class="form-group"><label>מסך</label><input type="text" id="f-monitor"></div>
+          <div class="form-group scan-field">
+            <label>מ"ס מסך</label>
+            <input type="text" id="f-monitorSerial">
+            <button type="button" class="scan-icon-btn" title="סרוק" onclick="openScannerForField('f-monitorSerial')">📷</button>
+          </div>
+          <div class="form-group"><label>מס' הזמנה מסך</label><input type="text" id="f-monitorOrder"></div>
+          <div class="form-group"><label>תאריך התקבל</label><input type="date" id="f-dateReceived"></div>
+          <div class="form-group">
+            <label>סטטוס</label>
+            <select id="f-status">
+              <option value="פעיל">פעיל</option>
+              <option value="בתחזוקה">בתחזוקה</option>
+              <option value="מושבת">מושבת</option>
+            </select>
+          </div>
+          <div class="form-group"><label>אחראי</label><input type="text" id="f-responsible"></div>
+          <div class="form-group" style="grid-column:1/-1"><label>הערות</label><textarea id="f-notes" rows="2"></textarea></div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-success" onclick="document.getElementById('record-form').requestSubmit()">💾 שמור</button>
+      <button class="btn btn-secondary" onclick="closeModal('form-modal')">ביטול</button>
+    </div>
+  </div>
+</div>
+
+<!-- Scanner Modal -->
+<div class="modal-backdrop" id="scanner-modal">
+  <div class="modal" style="max-width:600px">
+    <div class="modal-header">
+      <h2 id="scanner-title">📷 סריקת ברקוד</h2>
+      <button class="close-btn" onclick="closeScanner()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="scan-tabs">
+        <button class="scan-tab" id="tab-mobile" onclick="switchScanMode('mobile')">📱 מצלמת טלפון</button>
+        <button class="scan-tab" id="tab-desktop" onclick="switchScanMode('desktop')">💻 סורק חיצוני / הקלדה</button>
+      </div>
+
+      <div id="mobile-scan-area">
+        <div id="scanner-region"></div>
+        <div class="scan-result-box">
+          <div class="label">תוצאה אחרונה:</div>
+          <div class="value" id="last-scan">—</div>
+        </div>
+        <p style="margin-top:10px; font-size:13px; color:#6b7280; text-align:center;">
+          הצמד את הברקוד / QR למצלמה. נדרשת הרשאת מצלמה.
+        </p>
+      </div>
+
+      <div id="desktop-scan-area" style="display:none">
+        <input type="text" id="desktop-scan-input" class="desktop-scan-input"
+               placeholder="📡 סרוק עם סורק USB או הקלד מספר סידורי...">
+        <div class="scan-result-box">
+          <div class="label">מספר סידורי שנקלט:</div>
+          <div class="value" id="desktop-last-scan">—</div>
+        </div>
+        <p style="margin-top:10px; font-size:13px; color:#6b7280; text-align:center;">
+          רוב סורקי הברקוד מתפקדים כמקלדת — מקד את הסמן בשדה ולחץ על ההדק.
+        </p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="useScanResult()">✅ השתמש בערך והוסף רשומה</button>
+      <button class="btn btn-secondary" onclick="closeScanner()">סגור</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'pc_inventory_v1';
+let inventory = [];
+let html5QrScanner = null;
+let currentScanField = null;
+let lastScannedValue = '';
+let currentScanMode = 'mobile';
+
+// === Load / Save ===
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    inventory = raw ? JSON.parse(raw) : [];
+  } catch(e) { inventory = []; }
+}
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
+}
+
+// === Utils ===
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function calcAge(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (isNaN(d)) return '';
+  const diff = (Date.now() - d.getTime()) / (1000*60*60*24*365.25);
+  return diff.toFixed(1) + ' שנים';
+}
+function escapeHtml(s) {
+  if (s === null || s === undefined) return '';
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// === Render ===
+function renderTable() {
+  const q = (document.getElementById('search').value || '').toLowerCase().trim();
+  const tbody = document.getElementById('table-body');
+  const filtered = inventory.filter(r => {
+    if (!q) return true;
+    return Object.values(r).some(v => String(v||'').toLowerCase().includes(q));
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="19"><div class="empty-state">
+      <div class="big-icon">📭</div>
+      <div>אין רשומות להצגה. לחץ "הוספת רשומה" או "ייבוא מאקסל" כדי להתחיל.</div>
+    </div></td></tr>`;
+  } else {
+    tbody.innerHTML = filtered.map((r, idx) => {
+      const statusCls = r.status === 'פעיל' ? 'status-active'
+                     : r.status === 'בתחזוקה' ? 'status-maintenance'
+                     : 'status-disabled';
+      return `<tr data-id="${r.id}">
+        <td><input type="checkbox" class="row-check" value="${r.id}"></td>
+        <td>${idx+1}</td>
+        <td>${escapeHtml(r.userName)}</td>
+        <td>${escapeHtml(r.location)}</td>
+        <td>${escapeHtml(r.floor)}</td>
+        <td>${escapeHtml(r.spec)}</td>
+        <td><code>${escapeHtml(r.pcSerial)}</code></td>
+        <td>${escapeHtml(r.cpuSeries)}</td>
+        <td>${escapeHtml(r.cpuGen)}</td>
+        <td>${escapeHtml(r.pcOrder)}</td>
+        <td>${escapeHtml(r.monitor)}</td>
+        <td><code>${escapeHtml(r.monitorSerial)}</code></td>
+        <td>${escapeHtml(r.monitorOrder)}</td>
+        <td>${escapeHtml(r.dateReceived)}</td>
+        <td>${calcAge(r.dateReceived)}</td>
+        <td><span class="status-badge ${statusCls}">${escapeHtml(r.status)}</span></td>
+        <td>${escapeHtml(r.responsible)}</td>
+        <td>${escapeHtml(r.notes)}</td>
+        <td><div class="row-actions">
+          <button class="edit-btn" title="עריכה" onclick="openEditModal('${r.id}')">✏️</button>
+          <button class="del-btn" title="מחיקה" onclick="deleteOne('${r.id}')">🗑️</button>
+        </div></td>
+      </tr>`;
+    }).join('');
+  }
+  updateStats();
+}
+function updateStats() {
+  document.getElementById('stat-total').textContent = inventory.length;
+  document.getElementById('stat-active').textContent = inventory.filter(r => r.status === 'פעיל').length;
+  document.getElementById('stat-maint').textContent = inventory.filter(r => r.status === 'בתחזוקה').length;
+  document.getElementById('stat-off').textContent = inventory.filter(r => r.status === 'מושבת').length;
+}
+
+// === Add / Edit ===
+function openAddModal(prefill = {}) {
+  document.getElementById('form-title').textContent = '➕ הוספת רשומה חדשה';
+  document.getElementById('record-id').value = '';
+  document.getElementById('record-form').reset();
+  document.getElementById('f-status').value = 'פעיל';
+  if (prefill.pcSerial) document.getElementById('f-pcSerial').value = prefill.pcSerial;
+  document.getElementById('form-modal').classList.add('active');
+}
+function openEditModal(id) {
+  const r = inventory.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById('form-title').textContent = '✏️ עריכת רשומה';
+  document.getElementById('record-id').value = r.id;
+  document.getElementById('f-userName').value = r.userName || '';
+  document.getElementById('f-location').value = r.location || '';
+  document.getElementById('f-floor').value = r.floor || '';
+  document.getElementById('f-spec').value = r.spec || '';
+  document.getElementById('f-pcSerial').value = r.pcSerial || '';
+  document.getElementById('f-cpuSeries').value = r.cpuSeries || '';
+  document.getElementById('f-cpuGen').value = r.cpuGen || '';
+  document.getElementById('f-pcOrder').value = r.pcOrder || '';
+  document.getElementById('f-monitor').value = r.monitor || '';
+  document.getElementById('f-monitorSerial').value = r.monitorSerial || '';
+  document.getElementById('f-monitorOrder').value = r.monitorOrder || '';
+  document.getElementById('f-dateReceived').value = r.dateReceived || '';
+  document.getElementById('f-status').value = r.status || 'פעיל';
+  document.getElementById('f-responsible').value = r.responsible || '';
+  document.getElementById('f-notes').value = r.notes || '';
+  document.getElementById('form-modal').classList.add('active');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+function saveRecord(e) {
+  e.preventDefault();
+  const id = document.getElementById('record-id').value;
+  const rec = {
+    id: id || uid(),
+    userName: document.getElementById('f-userName').value.trim(),
+    location: document.getElementById('f-location').value.trim(),
+    floor: document.getElementById('f-floor').value.trim(),
+    spec: document.getElementById('f-spec').value.trim(),
+    pcSerial: document.getElementById('f-pcSerial').value.trim(),
+    cpuSeries: document.getElementById('f-cpuSeries').value.trim(),
+    cpuGen: document.getElementById('f-cpuGen').value.trim(),
+    pcOrder: document.getElementById('f-pcOrder').value.trim(),
+    monitor: document.getElementById('f-monitor').value.trim(),
+    monitorSerial: document.getElementById('f-monitorSerial').value.trim(),
+    monitorOrder: document.getElementById('f-monitorOrder').value.trim(),
+    dateReceived: document.getElementById('f-dateReceived').value,
+    status: document.getElementById('f-status').value,
+    responsible: document.getElementById('f-responsible').value.trim(),
+    notes: document.getElementById('f-notes').value.trim(),
+  };
+  if (id) {
+    const idx = inventory.findIndex(r => r.id === id);
+    if (idx >= 0) inventory[idx] = rec;
+    showToast('הרשומה עודכנה ✓', 'success');
+  } else {
+    inventory.push(rec);
+    showToast('רשומה חדשה נוספה ✓', 'success');
+  }
+  save();
+  renderTable();
+  closeModal('form-modal');
+}
+
+// === Delete ===
+function deleteOne(id) {
+  if (!confirm('האם למחוק רשומה זו?')) return;
+  inventory = inventory.filter(r => r.id !== id);
+  save(); renderTable();
+  showToast('הרשומה נמחקה', 'success');
+}
+function deleteSelected() {
+  const checked = Array.from(document.querySelectorAll('.row-check:checked')).map(c => c.value);
+  if (checked.length === 0) { showToast('בחר לפחות רשומה אחת', 'error'); return; }
+  if (!confirm(`למחוק ${checked.length} רשומות?`)) return;
+  inventory = inventory.filter(r => !checked.includes(r.id));
+  save(); renderTable();
+  showToast(`${checked.length} רשומות נמחקו`, 'success');
+}
+function toggleSelectAll(cb) {
+  document.querySelectorAll('.row-check').forEach(c => c.checked = cb.checked);
+}
+
+// === Excel Import / Export ===
+const COLUMNS = [
+  ['userName', 'שם משתמש'],
+  ['location', 'מיקום'],
+  ['floor', 'קומה'],
+  ['spec', 'מפרט מחשב'],
+  ['pcSerial', 'מ"ס מחשב'],
+  ['cpuSeries', 'סדרת מעבד'],
+  ['cpuGen', 'דור המעבד'],
+  ['pcOrder', 'מס\' הזמנה מחשב'],
+  ['monitor', 'מסך'],
+  ['monitorSerial', 'מ"ס מסך'],
+  ['monitorOrder', 'מס\' הזמנה מסך'],
+  ['dateReceived', 'תאריך התקבל'],
+  ['status', 'סטטוס'],
+  ['responsible', 'אחראי'],
+  ['notes', 'הערות'],
+];
+
+function exportToExcel() {
+  if (inventory.length === 0) { showToast('אין נתונים לייצוא', 'error'); return; }
+  const headers = ['#', ...COLUMNS.map(c => c[1]), 'גיל ציוד'];
+  const data = inventory.map((r, i) => {
+    const row = [i+1];
+    COLUMNS.forEach(([k]) => row.push(r[k] || ''));
+    row.push(calcAge(r.dateReceived));
+    return row;
+  });
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
+  ws['!cols'] = headers.map(() => ({ wch: 16 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'מעקב נכסים');
+  const today = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `asset_tracker_${today}.xlsx`);
+  showToast('הקובץ יוצא ✓', 'success');
+}
+
+function importFromExcel(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+      // find header row by looking for a row containing 'שם משתמש'
+      let headerIdx = rows.findIndex(r => r.some(c => String(c).includes('שם משתמש')));
+      if (headerIdx < 0) headerIdx = 0;
+      const headers = rows[headerIdx].map(h => String(h).trim());
+      const colMap = {};
+      COLUMNS.forEach(([k, hebHeader]) => {
+        const normalized = hebHeader.replace(/\s+/g,'').replace(/"/g,'').replace(/'/g,'');
+        const idx = headers.findIndex(h => h.replace(/\s+/g,'').replace(/"/g,'').replace(/'/g,'').includes(normalized.slice(0,5)));
+        if (idx >= 0) colMap[k] = idx;
+      });
+      let added = 0;
+      for (let i = headerIdx + 1; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || row.every(c => c === '' || c === null)) continue;
+        const rec = { id: uid(), status: 'פעיל' };
+        let hasAny = false;
+        COLUMNS.forEach(([k]) => {
+          const ci = colMap[k];
+          if (ci !== undefined && row[ci] !== undefined && row[ci] !== '') {
+            rec[k] = String(row[ci]).trim();
+            if (rec[k]) hasAny = true;
+          } else { rec[k] = rec[k] || ''; }
+        });
+        if (hasAny) { inventory.push(rec); added++; }
+      }
+      save(); renderTable();
+      showToast(`יובאו ${added} רשומות ✓`, 'success');
+    } catch(err) {
+      console.error(err);
+      showToast('שגיאת ייבוא: ' + err.message, 'error');
+    }
+    ev.target.value = '';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// === Scanner ===
+function openScanner(mode) {
+  currentScanField = null;
+  lastScannedValue = '';
+  document.getElementById('last-scan').textContent = '—';
+  document.getElementById('desktop-last-scan').textContent = '—';
+  document.getElementById('desktop-scan-input').value = '';
+  document.getElementById('scanner-modal').classList.add('active');
+  switchScanMode(mode);
+}
+function openScannerForField(fieldId) {
+  currentScanField = fieldId;
+  lastScannedValue = '';
+  document.getElementById('last-scan').textContent = '—';
+  document.getElementById('desktop-last-scan').textContent = '—';
+  document.getElementById('desktop-scan-input').value = '';
+  document.getElementById('scanner-modal').classList.add('active');
+  // Default to mobile when launched from a field on a phone, else desktop
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  switchScanMode(isMobile ? 'mobile' : 'desktop');
+}
+
+function switchScanMode(mode) {
+  currentScanMode = mode;
+  document.getElementById('tab-mobile').classList.toggle('active', mode === 'mobile');
+  document.getElementById('tab-desktop').classList.toggle('active', mode === 'desktop');
+  document.getElementById('mobile-scan-area').style.display = mode === 'mobile' ? 'block' : 'none';
+  document.getElementById('desktop-scan-area').style.display = mode === 'desktop' ? 'block' : 'none';
+  if (mode === 'mobile') startMobileScanner();
+  else { stopMobileScanner(); setTimeout(() => document.getElementById('desktop-scan-input').focus(), 100); }
+}
+
+function startMobileScanner() {
+  stopMobileScanner();
+  try {
+    html5QrScanner = new Html5Qrcode('scanner-region');
+    const config = { fps: 10, qrbox: { width: 260, height: 160 } };
+    html5QrScanner.start(
+      { facingMode: 'environment' },
+      config,
+      (decodedText) => {
+        lastScannedValue = decodedText;
+        document.getElementById('last-scan').textContent = decodedText;
+        if (navigator.vibrate) navigator.vibrate(120);
+      },
+      () => {}
+    ).catch(err => {
+      document.getElementById('scanner-region').innerHTML =
+        `<div style="padding:20px; text-align:center; color:#dc2626;">
+          ⚠️ לא ניתן להפעיל מצלמה: ${err}<br><br>
+          ודא שאישרת הרשאת מצלמה בדפדפן.
+        </div>`;
+    });
+  } catch(e) {
+    console.error(e);
+  }
+}
+function stopMobileScanner() {
+  if (html5QrScanner) {
+    try { html5QrScanner.stop().then(() => html5QrScanner.clear()).catch(()=>{}); } catch(e){}
+    html5QrScanner = null;
+  }
+}
+function closeScanner() {
+  stopMobileScanner();
+  document.getElementById('scanner-modal').classList.remove('active');
+}
+
+// Desktop scan input: barcode scanners append Enter
+document.addEventListener('DOMContentLoaded', () => {
+  const dsi = document.getElementById('desktop-scan-input');
+  dsi.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const v = dsi.value.trim();
+      if (v) {
+        lastScannedValue = v;
+        document.getElementById('desktop-last-scan').textContent = v;
+        dsi.value = '';
+      }
+    }
+  });
+});
+
+function useScanResult() {
+  const val = lastScannedValue || document.getElementById('desktop-scan-input').value.trim();
+  if (!val) { showToast('עדיין לא נקלט ערך', 'error'); return; }
+  if (currentScanField) {
+    // Came from inside the form - inject into the field
+    closeScanner();
+    document.getElementById(currentScanField).value = val;
+    showToast('הערך הוכנס לטופס ✓', 'success');
+  } else {
+    // Open add form prefilled
+    closeScanner();
+    openAddModal({ pcSerial: val });
+  }
+}
+
+// Init
+load();
+renderTable();
+</script>
+</body>
+</html>
